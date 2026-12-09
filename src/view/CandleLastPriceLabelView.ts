@@ -13,7 +13,8 @@
  */
 
 import { YAxisType } from '../common/Styles'
-import { formatPrecision, formatThousands, formatFoldDecimal } from '../common/utils/format'
+import { formatThousands, formatFoldDecimal } from '../common/utils/format'
+import { axisLabel } from '../common/utils/ratiofolio-axis'
 import { isValid } from '../common/utils/typeChecks'
 
 import View from './View'
@@ -53,10 +54,18 @@ export default class CandleLastPriceLabelView extends View {
           const fromData = chartStore.getVisibleFirstData()
           const fromClose = fromData!.close
           text = `${((close - fromClose) / fromClose * 100).toFixed(2)}%`
+          text = formatFoldDecimal(formatThousands(text, chartStore.getThousandsSeparator()), chartStore.getDecimalFoldThreshold())
         } else {
-          text = formatPrecision(close, precision.price)
+          text = axisLabel(
+            chartStore.getCustomApi(),
+            'price',
+            close,
+            precision.price,
+            chartStore.getThousandsSeparator(),
+            chartStore.getDecimalFoldThreshold(),
+            false
+          )
         }
-        text = formatFoldDecimal(formatThousands(text, chartStore.getThousandsSeparator()), chartStore.getDecimalFoldThreshold())
         let x: number
         let textAlgin: CanvasTextAlign
         if (yAxis.isFromZero()) {

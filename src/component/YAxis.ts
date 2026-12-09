@@ -18,6 +18,7 @@ import { isNumber, isValid } from '../common/utils/typeChecks'
 import { index10, log10 } from '../common/utils/number'
 import { calcTextWidth } from '../common/utils/canvas'
 import { formatPrecision, formatThousands, formatFoldDecimal } from '../common/utils/format'
+import { axisLabel } from '../common/utils/ratiofolio-axis'
 
 import AxisImp, { type AxisTemplate, type Axis, type AxisRange, type AxisTick, type AxisCreateTicksParams } from './Axis'
 
@@ -128,6 +129,8 @@ export default abstract class YAxisImp extends AxisImp implements YAxis {
       max = 10
     }
 
+    const priceMin = min
+    const priceMax = max
     const type = this.getType()
     let dif: number
     switch (type) {
@@ -188,9 +191,37 @@ export default abstract class YAxisImp extends AxisImp implements YAxis {
       realRange = range
     }
 
-    return {
-      from: min, to: max, range, realFrom: realMin, realTo: realMax, realRange
+    const computed = { from: min, to: max, range, realFrom: realMin, realTo: realMax, realRange }
+    return this._logarithmicRange(type, priceMin, priceMax, topRate, bottomRate) ?? computed
+  }
+
+  /**
+   * Ratiofolio: a logarithmic axis follows the positive prices. A hook that
+   * returns a non-positive range is ignored so the previous range stays.
+   */
+  private _logarithmicRange (
+    type: YAxisType,
+    priceMin: number,
+    priceMax: number,
+    topRate: number,
+    bottomRate: number
+  ): AxisRange | null {
+    if (type !== YAxisType.Log) {
+      return null
     }
+    const hooked = this.getParent().getChart().getChartStore().getCustomApi().logarithmicAxisRange?.({
+      priceMin, priceMax, topRate, bottomRate
+    })
+    if (hooked == null) {
+      return null
+    }
+    if (!(hooked.realFrom > 0) || !(hooked.realTo > hooked.realFrom)) {
+      return null
+    }
+    if (!Number.isFinite(hooked.from) || !Number.isFinite(hooked.to) || !(hooked.range > 0)) {
+      return null
+    }
+    return hooked
   }
 
   /**
@@ -253,7 +284,8 @@ export default abstract class YAxisImp extends AxisImp implements YAxis {
     )
   }
 
-  protected optimalTicks (ticks: AxisTick[]): AxisTick[] {
+  protected optimalTicks (defaultTicks: AxisTick[]): AxisTick[] {
+    const ticks = this._tickSource(defaultTicks)
     const pane = this.getParent()
     const height = pane.getYAxisWidget()?.getBounding().height ?? 0
     const chartStore = pane.getChart().getChartStore()
@@ -278,27 +310,31 @@ export default abstract class YAxisImp extends AxisImp implements YAxis {
     const textHeight = chartStore.getStyles().xAxis.tickText.size
     let validY: number
     ticks.forEach(({ value }) => {
-      let v: string
-      let y = this._innerConvertToPixel(+value)
+      const numeric = +value
+      let y = this._innerConvertToPixel(numeric)
+      let v = ''
+      let formatted = false
       switch (type) {
         case YAxisType.Percentage: {
           v = `${formatPrecision(value, 2)}%`
           break
         }
         case YAxisType.Log: {
-          y = this._innerConvertToPixel(log10(+value))
-          v = formatPrecision(value, precision)
+          y = this._innerConvertToPixel(log10(numeric))
+          v = axisLabel(customApi, 'price', numeric, precision, thousandsSeparator, decimalFoldThreshold, false)
+          formatted = true
           break
         }
         default: {
-          v = formatPrecision(value, precision)
-          if (shouldFormatBigNumber) {
-            v = customApi.formatBigNumber(value)
-          }
+          const kind = this.isInCandle() ? 'price' : 'indicator'
+          v = axisLabel(customApi, kind, numeric, precision, thousandsSeparator, decimalFoldThreshold, shouldFormatBigNumber)
+          formatted = true
           break
         }
       }
-      v = formatFoldDecimal(formatThousands(v, thousandsSeparator), decimalFoldThreshold)
+      if (!formatted) {
+        v = formatFoldDecimal(formatThousands(v, thousandsSeparator), decimalFoldThreshold)
+      }
       const validYNumber = isNumber(validY)
       if (
         y > textHeight &&
@@ -309,6 +345,18 @@ export default abstract class YAxisImp extends AxisImp implements YAxis {
       }
     })
     return optimalTicks
+  }
+
+  private _tickSource (defaultTicks: AxisTick[]): AxisTick[] {
+    if (this.getType() !== YAxisType.Log) {
+      return defaultTicks
+    }
+    const { realFrom, realTo } = this.getRange()
+    const values = this.getParent().getChart().getChartStore().getCustomApi().logarithmicTickValues?.(realFrom, realTo)
+    if (values === undefined || values.length === 0) {
+      return defaultTicks
+    }
+    return values.map(value => ({ text: '', coord: 0, value }))
   }
 
   override getAutoSize (): number {

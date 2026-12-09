@@ -29,9 +29,43 @@ export type FormatDate = (dateTimeFormat: Intl.DateTimeFormat, timestamp: number
 
 export type FormatBigNumber = (value: string | number) => string
 
+export interface LogarithmicAxisInput {
+  priceMin: number
+  priceMax: number
+  topRate: number
+  bottomRate: number
+}
+
+export interface LogarithmicAxisRange {
+  from: number
+  to: number
+  range: number
+  realFrom: number
+  realTo: number
+  realRange: number
+}
+
+export interface TrailingTimeTickInput {
+  ticks: Array<{ value: number, text: string, coord: number }>
+  lastTimestamp: number
+  lastCoord: number
+  minGap: number
+  format: (pattern: string, timestamp: number) => string
+}
+
+export interface TrailingTimeTick {
+  text: string
+  replaceLast: boolean
+}
+
 export interface CustomApi {
   formatDate: FormatDate
   formatBigNumber: FormatBigNumber
+  formatPriceAxisLabel?: (value: number, thousandsSeparator: string) => string
+  formatIndicatorAxisLabel?: (value: number, thousandsSeparator: string) => string
+  logarithmicAxisRange?: (input: LogarithmicAxisInput) => LogarithmicAxisRange | null
+  logarithmicTickValues?: (realFrom: number, realTo: number) => number[]
+  trailingTimeTick?: (input: TrailingTimeTickInput) => TrailingTimeTick | null
 }
 
 export function getDefaultCustomApi (): CustomApi {

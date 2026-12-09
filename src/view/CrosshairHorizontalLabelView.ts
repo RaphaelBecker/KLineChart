@@ -16,7 +16,8 @@ import type Bounding from '../common/Bounding'
 import type Crosshair from '../common/Crosshair'
 import { type CrosshairStyle, type CrosshairDirectionStyle, YAxisType, type StateTextStyle } from '../common/Styles'
 import { isString } from '../common/utils/typeChecks'
-import { formatPrecision, formatThousands, formatFoldDecimal } from '../common/utils/format'
+import { formatThousands, formatFoldDecimal } from '../common/utils/format'
+import { axisLabel } from '../common/utils/ratiofolio-axis'
 import { createFont } from '../common/utils/canvas'
 
 import type Axis from '../component/Axis'
@@ -65,30 +66,34 @@ export default class CrosshairHorizontalLabelView<C extends Axis = YAxis> extend
   protected getText (crosshair: Crosshair, chartStore: ChartStore, axis: Axis): string {
     const yAxis = axis as unknown as YAxis
     const value = axis.convertFromPixel(crosshair.y!)
-    let text: string
     if (yAxis.getType() === YAxisType.Percentage) {
       const fromData = chartStore.getVisibleFirstData()
-      text = `${((value - fromData!.close) / fromData!.close * 100).toFixed(2)}%`
-    } else {
-      const indicators = chartStore.getIndicatorStore().getInstances(crosshair.paneId!)
-      let precision = 0
-      let shouldFormatBigNumber = false
-      if (yAxis.isInCandle()) {
-        precision = chartStore.getPrecision().price
-      } else {
-        indicators.forEach(indicator => {
-          precision = Math.max(indicator.precision, precision)
-          if (!shouldFormatBigNumber) {
-            shouldFormatBigNumber = indicator.shouldFormatBigNumber
-          }
-        })
-      }
-      text = formatPrecision(value, precision)
-      if (shouldFormatBigNumber) {
-        text = chartStore.getCustomApi().formatBigNumber(text)
-      }
+      const text = `${((value - fromData!.close) / fromData!.close * 100).toFixed(2)}%`
+      return formatFoldDecimal(formatThousands(text, chartStore.getThousandsSeparator()), chartStore.getDecimalFoldThreshold())
     }
-    return formatFoldDecimal(formatThousands(text, chartStore.getThousandsSeparator()), chartStore.getDecimalFoldThreshold())
+    const indicators = chartStore.getIndicatorStore().getInstances(crosshair.paneId!)
+    let precision = 0
+    let shouldFormatBigNumber = false
+    if (yAxis.isInCandle()) {
+      precision = chartStore.getPrecision().price
+    } else {
+      indicators.forEach(indicator => {
+        precision = Math.max(indicator.precision, precision)
+        if (!shouldFormatBigNumber) {
+          shouldFormatBigNumber = indicator.shouldFormatBigNumber
+        }
+      })
+    }
+    const kind = yAxis.isInCandle() ? 'price' : 'indicator'
+    return axisLabel(
+      chartStore.getCustomApi(),
+      kind,
+      value,
+      precision,
+      chartStore.getThousandsSeparator(),
+      chartStore.getDecimalFoldThreshold(),
+      shouldFormatBigNumber
+    )
   }
 
   protected getTextAttrs (text: string, _textWidth: number, crosshair: Crosshair, bounding: Bounding, axis: Axis, _styles: StateTextStyle): TextAttrs {

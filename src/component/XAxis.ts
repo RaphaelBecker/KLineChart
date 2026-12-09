@@ -14,6 +14,7 @@
 
 import type Nullable from '../common/Nullable'
 import type Bounding from '../common/Bounding'
+import type KLineData from '../common/KLineData'
 import { calcTextWidth } from '../common/utils/canvas'
 import { isValid } from '../common/utils/typeChecks'
 
@@ -94,8 +95,54 @@ export default abstract class XAxisImp extends AxisImp {
           optimalTicks[0].text = this._optimalTickLabel(formatDate, dateTimeFormat, firstTimestamp, secondTimestamp) ?? optimalTicks[0].text
         }
       }
+      this._appendTrailingPeriod(optimalTicks, dataList, defaultLabelWidth, formatDate, dateTimeFormat)
     }
     return optimalTicks
+  }
+
+  /**
+   * Ratiofolio: the index grid can stop before the newest period. The chart
+   * names that period, replacing the last tick when the two labels would overlap.
+   */
+  private _appendTrailingPeriod (
+    optimalTicks: AxisTick[],
+    dataList: KLineData[],
+    minGap: number,
+    formatDate: FormatDate,
+    dateTimeFormat: Intl.DateTimeFormat
+  ): void {
+    const chartStore = this.getParent().getChart().getChartStore()
+    const hook = chartStore.getCustomApi().trailingTimeTick
+    if (optimalTicks.length === 0 || hook === undefined) {
+      return
+    }
+    const { to } = chartStore.getTimeScaleStore().getVisibleRange()
+    const lastIndex = Math.min(dataList.length - 1, Math.max(0, Math.floor(to - 1)))
+    const lastBar = dataList[lastIndex]
+    if (!isValid(lastBar)) {
+      return
+    }
+    const lastCoord = this.convertToPixel(lastIndex)
+    const edge = hook({
+      ticks: optimalTicks.map(tick => ({
+        value: tick.value as number,
+        text: tick.text,
+        coord: tick.coord as number
+      })),
+      lastTimestamp: lastBar.timestamp,
+      lastCoord,
+      minGap,
+      format: (pattern, timestamp) => formatDate(dateTimeFormat, timestamp, pattern, FormatDateType.XAxis)
+    })
+    if (edge === null) {
+      return
+    }
+    const tick = { text: edge.text, coord: lastCoord, value: lastBar.timestamp }
+    if (edge.replaceLast) {
+      optimalTicks[optimalTicks.length - 1] = tick
+      return
+    }
+    optimalTicks.push(tick)
   }
 
   private _optimalTickLabel (formatDate: FormatDate, dateTimeFormat: Intl.DateTimeFormat, timestamp: number, comparedTimestamp: number): Nullable<string> {

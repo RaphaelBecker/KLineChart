@@ -12,8 +12,8 @@
  * limitations under the License.
  */
 
-import { formatPrecision, formatThousands, formatFoldDecimal } from '../common/utils/format'
 import { isNumber, isValid } from '../common/utils/typeChecks'
+import { axisLabel } from '../common/utils/ratiofolio-axis'
 
 import { eachFigures, type IndicatorFigure, type IndicatorFigureStyle } from '../component/Indicator'
 
@@ -47,11 +47,15 @@ export default class IndicatorLastValueView extends View<YAxis> {
             const value = indicatorData[figure.key]
             if (isNumber(value)) {
               const y = yAxis.convertToNicePixel(value)
-              let text = formatPrecision(value, precision)
-              if (indicator.shouldFormatBigNumber) {
-                text = customApi.formatBigNumber(text)
-              }
-              text = formatFoldDecimal(formatThousands(text, thousandsSeparator), decimalFoldThreshold)
+              const text = axisLabel(
+                customApi,
+                'indicator',
+                value,
+                precision,
+                thousandsSeparator,
+                decimalFoldThreshold,
+                indicator.shouldFormatBigNumber
+              )
               let x: number
               let textAlign: CanvasTextAlign
               if (yAxis.isFromZero()) {
